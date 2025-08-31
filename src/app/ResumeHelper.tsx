@@ -205,28 +205,42 @@ export default function ResumeHelper() {
       
       experiences.forEach((exp) => {
         if (exp.company || exp.position) {
-          // Job Title and Company
+          // Job Title and Company - make sure it doesn't go too far right
           pdf.setFontSize(11);
           pdf.setFont('times', 'bold');
           const jobTitle = `${exp.position || ''}${exp.company ? ` - ${exp.company}` : ''}`;
-          pdf.text(jobTitle, leftMargin, currentY);
           
-          // Dates on the right
+          // Calculate available width for job title (leave space for dates)
+          const dateSpace = 120; // Reserve space for dates
+          const titleMaxWidth = contentWidth - dateSpace;
+          
+          // Split job title if too long
+          const titleLines = pdf.splitTextToSize(jobTitle, titleMaxWidth);
+          titleLines.forEach((line: string, index: number) => {
+            pdf.text(line, leftMargin, currentY + (index * 12));
+          });
+          
+          // Dates on the right - ensure they don't overlap
           if (exp.startDate || exp.endDate) {
             const dateText = `${exp.startDate || ''} - ${exp.endDate || ''}`;
+            pdf.setFontSize(10);
+            pdf.setFont('times', 'normal');
             const dateWidth = pdf.getTextWidth(dateText);
             pdf.text(dateText, pageWidth - rightMargin - dateWidth, currentY);
           }
-          currentY += 15;
+          
+          currentY += Math.max(titleLines.length * 12, 15);
           
           // Description
           if (exp.description) {
             currentY = addText(exp.description, leftMargin + 20, currentY, { fontSize: 10 });
             currentY += 10;
           }
+          
+          currentY += 5; // Add some spacing between experiences
         }
       });
-      currentY += 10;
+      currentY += 15; // Add space after experience section
     }
     
     // Education Section
@@ -242,20 +256,45 @@ export default function ResumeHelper() {
       
       educations.forEach((edu) => {
         if (edu.school || edu.program) {
-          pdf.setFontSize(11);
-          pdf.setFont('times', 'bold');
-          const eduTitle = `${edu.school || ''}${edu.program ? ` - ${edu.program}` : ''}`;
-          pdf.text(eduTitle, leftMargin, currentY);
-          
-          // Dates on the right
-          if (edu.startDate || edu.endDate) {
-            const dateText = `${edu.startDate || ''} - ${edu.endDate || ''}`;
-            const dateWidth = pdf.getTextWidth(dateText);
-            pdf.text(dateText, pageWidth - rightMargin - dateWidth, currentY);
+          // Program name first (bold)
+          if (edu.program) {
+            pdf.setFontSize(11);
+            pdf.setFont('times', 'bold');
+            pdf.text(edu.program, leftMargin, currentY);
+            
+            // Dates on the right aligned with program name
+            if (edu.startDate || edu.endDate) {
+              let dateText = '';
+              if (edu.startDate && edu.endDate) {
+                dateText = `${edu.startDate} - ${edu.endDate}`;
+              } else if (edu.startDate) {
+                dateText = `${edu.startDate} - Present`;
+              } else if (edu.endDate) {
+                dateText = `Graduated ${edu.endDate}`;
+              }
+              
+              if (dateText) {
+                pdf.setFontSize(10);
+                pdf.setFont('times', 'normal');
+                const dateWidth = pdf.getTextWidth(dateText);
+                pdf.text(dateText, pageWidth - rightMargin - dateWidth, currentY);
+              }
+            }
+            currentY += 15;
           }
-          currentY += 20;
+          
+          // University/School name second (normal font, slightly indented)
+          if (edu.school) {
+            pdf.setFontSize(10);
+            pdf.setFont('times', 'normal');
+            pdf.text(edu.school, leftMargin + 10, currentY);
+            currentY += 12;
+          }
+          
+          currentY += 8; // Add spacing between education entries
         }
       });
+      currentY += 10; // Add space after education section
     }
     
     // Skills Section
@@ -330,7 +369,7 @@ export default function ResumeHelper() {
         </nav>
         <div className="rh-actions">
           <button className="rh-btn primary" onClick={handleGeneratePDF}>
-            Generate PDF
+            📄 Generate PDF
           </button>
         </div>
       </header>
@@ -340,7 +379,7 @@ export default function ResumeHelper() {
         <section className="rh-left">
           {activeTab === "Personal" && (
             <div className="rh-card">
-              <h3 className="rh-section-title">Personal</h3>
+              <h3 className="rh-section-title">👤 Personal Information</h3>
 
               <label className="rh-label">
                 Full Name
@@ -372,7 +411,7 @@ export default function ResumeHelper() {
 
           {activeTab === "Experience" && (
             <div className="rh-card">
-              <h3 className="rh-section-title">Experience</h3>
+              <h3 className="rh-section-title">💼 Work Experience</h3>
 
               <label className="rh-label">
                 Company
@@ -410,7 +449,7 @@ export default function ResumeHelper() {
                     setExpDraft({ company: "", position: "", startDate: "", endDate: "", description: "" });
                   }}
                 >
-                  Add Experience
+                  ➕ Add Experience
                 </button>
                 <button className="rh-btn ghost" onClick={() => setExperiences([])} disabled={experiences.length === 0}>
                   Clear All
@@ -438,7 +477,7 @@ export default function ResumeHelper() {
 
           {activeTab === "Education" && (
             <div className="rh-card">
-              <h3 className="rh-section-title">Education</h3>
+              <h3 className="rh-section-title">🎓 Education</h3>
 
               <label className="rh-label">
                 School
@@ -471,7 +510,7 @@ export default function ResumeHelper() {
                     setEduDraft({ school: "", program: "", startDate: "", endDate: "" });
                   }}
                 >
-                  Add Education
+                  ➕ Add Education
                 </button>
                 <button className="rh-btn ghost" onClick={() => setEducations([])} disabled={educations.length === 0}>
                   Clear All
@@ -499,10 +538,10 @@ export default function ResumeHelper() {
 
           {activeTab === "Skills" && (
             <div className="rh-card">
-              <h3 className="rh-section-title">Skills</h3>
+              <h3 className="rh-section-title">⚡ Skills & Expertise</h3>
               <div className="rh-inline">
                 <input className="rh-input" value={skillDraft} onChange={(e) => setSkillDraft(e.target.value)} />
-                <button className="rh-btn" disabled={!canAddSkill} onClick={() => { if (!canAddSkill) return; setSkills((p) => [...p, skillDraft.trim()]); setSkillDraft(""); }}>Add Skill</button>
+                <button className="rh-btn" disabled={!canAddSkill} onClick={() => { if (!canAddSkill) return; setSkills((p) => [...p, skillDraft.trim()]); setSkillDraft(""); }}>➕ Add Skill</button>
               </div>
 
               <div className="rh-skill-list">
@@ -519,7 +558,7 @@ export default function ResumeHelper() {
 
           {activeTab === "Projects" && (
             <div className="rh-card">
-              <h3 className="rh-section-title">Projects</h3>
+              <h3 className="rh-section-title">🚀 Projects & Portfolio</h3>
 
               <label className="rh-label">
                 Project Name
@@ -532,7 +571,7 @@ export default function ResumeHelper() {
               </label>
 
               <div className="rh-row space-between">
-                <button className="rh-btn" disabled={!canAddProject} onClick={() => { if (!canAddProject) return; setProjects((p) => [...p, projDraft]); setProjDraft({ name: "", description: "" }); }}>Add Project</button>
+                <button className="rh-btn" disabled={!canAddProject} onClick={() => { if (!canAddProject) return; setProjects((p) => [...p, projDraft]); setProjDraft({ name: "", description: "" }); }}>➕ Add Project</button>
                 <button className="rh-btn ghost" onClick={() => setProjects([])} disabled={projects.length === 0}>Clear All</button>
               </div>
 
@@ -557,14 +596,14 @@ export default function ResumeHelper() {
 
           {activeTab === "AI Generator" && (
             <div className="rh-card">
-              <h3 className="rh-section-title">AI Resume Generator</h3>
+              <h3 className="rh-section-title">🤖 AI Resume Generator</h3>
               <p style={{ marginBottom: '16px', fontSize: '14px', color: '#666' }}>
-                Describe yourself, your experience, skills, and what kind of job you&apos;re looking for. 
+                Describe yourself &apos; 
                 The AI will generate a complete resume for you.
               </p>
               
               <label className="rh-label">
-                Tell me about yourself (experience, skills, goals, etc.)
+                Tell me about yourself (education, experience, skills, projects etc.)
                 <textarea 
                   className="rh-textarea" 
                   value={aiPrompt} 
@@ -673,7 +712,7 @@ export default function ResumeHelper() {
           </div>
 
           <div className="rh-preview-footer">
-            <button className="rh-btn primary" onClick={handleGeneratePDF}>Generate PDF</button>
+            <button className="rh-btn primary" onClick={handleGeneratePDF}>📄 Generate PDF</button>
           </div>
         </aside>
       </main>

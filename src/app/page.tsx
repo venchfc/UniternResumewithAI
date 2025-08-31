@@ -1,6 +1,6 @@
 
 import ResumeHelper from "./ResumeHelper";
 
-export default function ResumePage() {
+export default function Home() {
   return <ResumeHelper />;
 }
