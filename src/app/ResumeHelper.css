@@ -88,6 +88,17 @@
   font-size: 15px;
   color: #222;
 }
+
+/* PDF generation override */
+.resume-paper.pdf-mode {
+  max-width: none !important;
+  width: 100% !important;
+  padding: 40px !important;
+  margin: 0 !important;
+  border: none !important;
+  box-sizing: border-box !important;
+  min-height: 100vh !important;
+}
 @media (max-width: 800px) {
   .resume-paper {
     width: 100%;
@@ -177,7 +188,7 @@
 .rp-skills {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 2px;
   margin-left: 18px;
 }
 .rp-skill {
@@ -187,11 +198,11 @@
   border: none;
   background: none;
   padding: 0;
-  border-radius: 0;
   display: list-item;
   list-style-type: disc;
-  margin-left: 18px;
+  margin-left: 20px;
 }
+
 .rp-header {
   display: flex;
   justify-content: space-between;
@@ -281,8 +292,8 @@
 .rp-item .rp-item-head{display:flex;justify-content:space-between;gap:12px}
 .rp-item .rp-date{color:var(--muted);font-size:12px;margin-left:8px}
 .rp-body{font-size:14px;color:#222;white-space:pre-wrap}
-.rp-skills{display:flex;flex-wrap:wrap;gap:8px}
-.rp-skill{border:1px solid var(--border);padding:6px 10px;border-radius:16px;font-size:13px}
+.rp-skills{display:flex;flex-direction:column;gap:2px;margin-left:18px}
+.rp-skill{font-size:15px;color:#222;display:list-item;list-style-type:disc;margin-left:20px;border:none;background:none;padding:0}
 
 .rh-preview-footer{margin-top:12px;display:flex;justify-content:flex-end}
 
@@ -291,4 +302,10 @@
   .rh-main{grid-template-columns:1fr; padding:14px}
   .rh-right{order:2}
   .resume-paper{padding:16px}
+}
+
+/* Loading animation */
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
 }

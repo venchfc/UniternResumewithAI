@@ -1,9 +1,8 @@
 
 "use client";
-import React, { useMemo, useRef, useState } from "react";
-import jsPDF from "jspdf";
-import html2canvas from "html2canvas";
+import React, { useState, useRef, useMemo } from "react";
 import "./ResumeHelper.css";
+import jsPDF from "jspdf";
 
 type Experience = {
   company: string;
@@ -27,7 +26,7 @@ type Project = {
 
 export default function ResumeHelper() {
   const [activeTab, setActiveTab] = useState<
-    "Personal" | "Experience" | "Education" | "Skills" | "Projects"
+    "Personal" | "Experience" | "Education" | "Skills" | "Projects" | "AI Generator"
   >("Personal");
 
   // Personal
@@ -64,6 +63,10 @@ export default function ResumeHelper() {
   const [projDraft, setProjDraft] = useState<Project>({ name: "", description: "" });
   const [projects, setProjects] = useState<Project[]>([]);
 
+  // AI Generation staate
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [isGenerating, setIsGenerating] = useState(false);
+
   const previewRef = useRef<HTMLDivElement | null>(null);
 
   const canAddExperience = useMemo(
@@ -77,27 +80,234 @@ export default function ResumeHelper() {
   const canAddSkill = useMemo(() => skillDraft.trim().length > 0, [skillDraft]);
   const canAddProject = useMemo(() => !!projDraft.name.trim(), [projDraft]);
 
-  const handleGeneratePDF = async () => {
-    if (!previewRef.current) return;
-    // Only capture the .resume-paper element for PDF
-    const paper = previewRef.current.querySelector('.resume-paper');
-    if (!paper) return;
-    const canvas = await html2canvas(paper as HTMLElement, { scale: 2, useCORS: true });
-    const imgData = canvas.toDataURL("image/png");
-    const pdf = new jsPDF({ unit: "pt", format: "a4" });
+  // AI Resume Generator Functions
+  const generateAIResume = async () => {
+    if (!aiPrompt.trim()) return;
+    
+    setIsGenerating(true);
+    try {
+      // Calling OpenAI API
+      const apiResponse = await fetch('/api/generate-resume', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ prompt: aiPrompt }),
+      });
 
-    const pageWidth = pdf.internal.pageSize.getWidth();
-    const pageHeight = pdf.internal.pageSize.getHeight();
+      if (!apiResponse.ok) {
+        throw new Error(`API error: ${apiResponse.status}`);
+      }
 
-    // Fit image ts A4 width, keep aspect ratio
-    let imgWidth = pageWidth;
-    let imgHeight = (canvas.height * imgWidth) / canvas.width;
-    if (imgHeight > pageHeight) {
-      imgHeight = pageHeight;
-      imgWidth = (canvas.width * imgHeight) / canvas.height;
+      const response = await apiResponse.json();
+      
+      // Parse and set the generated data
+      setFullName(response.fullName || "");
+      setEmail(response.email || "");
+      setPhone(response.phone || "");
+      setLocation(response.location || "");
+      setSummary(response.summary || "");
+      setExperiences(response.experiences || []);
+      setEducations(response.educations || []);
+      setSkills(response.skills || []);
+      setProjects(response.projects || []);
+      
+      setAiPrompt(""); // Clear the prompt
+    } catch (error) {
+      console.error("AI generation failed:", error);
+      alert("Failed to generate resume. Please check your API key and and network connection");
+    } finally {
+      setIsGenerating(false);
     }
+  };
 
-    pdf.addImage(imgData, "PNG", 0, 0, imgWidth, imgHeight);
+  const handleGeneratePDF = async () => {
+    // Create a new PDF with 8.5" x 14" size ng long bond paper
+    const pdf = new jsPDF({ 
+      unit: "pt", 
+      format: [612, 1008], // 8.5" x 14" in points (72 points per inch)
+      orientation: "portrait" 
+    });
+
+    const pageWidth = pdf.internal.pageSize.getWidth(); // 612 pt
+
+    // Margins for long bond paper
+    const leftMargin = 50;
+    const rightMargin = 50;
+    const topMargin = 50;
+    let currentY = topMargin;
+    
+    const contentWidth = pageWidth - leftMargin - rightMargin;
+    
+    // Helper function to add text with word wrapping
+    const addText = (text: string, x: number, y: number, options: { fontSize?: number; fontStyle?: string; maxWidth?: number } = {}) => {
+      const fontSize = options.fontSize || 11;
+      const fontStyle = options.fontStyle || 'normal';
+      const maxWidth = options.maxWidth || contentWidth;
+      
+      pdf.setFontSize(fontSize);
+      pdf.setFont('times', fontStyle);
+      
+      if (text.length === 0) return y;
+      
+      const lines = pdf.splitTextToSize(text, maxWidth);
+      
+      lines.forEach((line: string, index: number) => {
+        pdf.text(line, x, y + (index * (fontSize + 2)));
+      });
+      
+      return y + (lines.length * (fontSize + 2));
+    };
+    
+    // Header Name and Contact
+    pdf.setFontSize(18);
+    pdf.setFont('times', 'bold');
+    const nameWidth = pdf.getTextWidth(fullName || "Your Name");
+    pdf.text(fullName || "Your Name", (pageWidth - nameWidth) / 2, currentY);
+    currentY += 25;
+    
+    // Contact Information
+    const contactInfo = [email, phone, location].filter(Boolean).join(' • ');
+    if (contactInfo) {
+      pdf.setFontSize(11);
+      pdf.setFont('times', 'normal');
+      const contactWidth = pdf.getTextWidth(contactInfo);
+      pdf.text(contactInfo, (pageWidth - contactWidth) / 2, currentY);
+      currentY += 20;
+    }
+    
+    // Summary Section
+    if (summary.trim()) {
+      currentY += 10;
+      pdf.setFontSize(12);
+      pdf.setFont('times', 'bold');
+      pdf.text('SUMMARY', leftMargin, currentY);
+      currentY += 15;
+      
+      // Add underline
+      pdf.line(leftMargin, currentY - 5, pageWidth - rightMargin, currentY - 5);
+      currentY += 5;
+      
+      currentY = addText(summary, leftMargin, currentY, { fontSize: 11 });
+      currentY += 15;
+    }
+    
+    // Experience Section
+    if (experiences.length > 0) {
+      pdf.setFontSize(12);
+      pdf.setFont('times', 'bold');
+      pdf.text('EXPERIENCE', leftMargin, currentY);
+      currentY += 15;
+      
+      // Add underline
+      pdf.line(leftMargin, currentY - 5, pageWidth - rightMargin, currentY - 5);
+      currentY += 10;
+      
+      experiences.forEach((exp) => {
+        if (exp.company || exp.position) {
+          // Job Title and Company
+          pdf.setFontSize(11);
+          pdf.setFont('times', 'bold');
+          const jobTitle = `${exp.position || ''}${exp.company ? ` - ${exp.company}` : ''}`;
+          pdf.text(jobTitle, leftMargin, currentY);
+          
+          // Dates on the right
+          if (exp.startDate || exp.endDate) {
+            const dateText = `${exp.startDate || ''} - ${exp.endDate || ''}`;
+            const dateWidth = pdf.getTextWidth(dateText);
+            pdf.text(dateText, pageWidth - rightMargin - dateWidth, currentY);
+          }
+          currentY += 15;
+          
+          // Description
+          if (exp.description) {
+            currentY = addText(exp.description, leftMargin + 20, currentY, { fontSize: 10 });
+            currentY += 10;
+          }
+        }
+      });
+      currentY += 10;
+    }
+    
+    // Education Section
+    if (educations.length > 0) {
+      pdf.setFontSize(12);
+      pdf.setFont('times', 'bold');
+      pdf.text('EDUCATION', leftMargin, currentY);
+      currentY += 15;
+      
+      // Add underline
+      pdf.line(leftMargin, currentY - 5, pageWidth - rightMargin, currentY - 5);
+      currentY += 10;
+      
+      educations.forEach((edu) => {
+        if (edu.school || edu.program) {
+          pdf.setFontSize(11);
+          pdf.setFont('times', 'bold');
+          const eduTitle = `${edu.school || ''}${edu.program ? ` - ${edu.program}` : ''}`;
+          pdf.text(eduTitle, leftMargin, currentY);
+          
+          // Dates on the right
+          if (edu.startDate || edu.endDate) {
+            const dateText = `${edu.startDate || ''} - ${edu.endDate || ''}`;
+            const dateWidth = pdf.getTextWidth(dateText);
+            pdf.text(dateText, pageWidth - rightMargin - dateWidth, currentY);
+          }
+          currentY += 20;
+        }
+      });
+    }
+    
+    // Skills Section
+    if (skills.length > 0) {
+      pdf.setFontSize(12);
+      pdf.setFont('times', 'bold');
+      pdf.text('SKILLS', leftMargin, currentY);
+      currentY += 15;
+      
+      // Add underline
+      pdf.line(leftMargin, currentY - 5, pageWidth - rightMargin, currentY - 5);
+      currentY += 10;
+      
+      // Create bullet points for skills
+      skills.forEach((skill) => {
+        if (skill.trim()) {
+          pdf.setFontSize(11);
+          pdf.setFont('times', 'normal');
+          pdf.text('•', leftMargin + 10, currentY);
+          pdf.text(skill, leftMargin + 25, currentY);
+          currentY += 15;
+        }
+      });
+      currentY += 5;
+    }
+    
+    // Projects Section
+    if (projects.length > 0) {
+      pdf.setFontSize(12);
+      pdf.setFont('times', 'bold');
+      pdf.text('PROJECTS', leftMargin, currentY);
+      currentY += 15;
+      
+      // Add underline
+      pdf.line(leftMargin, currentY - 5, pageWidth - rightMargin, currentY - 5);
+      currentY += 10;
+      
+      projects.forEach((project) => {
+        if (project.name) {
+          pdf.setFontSize(11);
+          pdf.setFont('times', 'bold');
+          pdf.text(project.name, leftMargin, currentY);
+          currentY += 15;
+          
+          if (project.description) {
+            currentY = addText(project.description, leftMargin + 20, currentY, { fontSize: 10 });
+            currentY += 10;
+          }
+        }
+      });
+    }
+    
     pdf.save(`${fullName || "resume"}.pdf`);
   };
 
@@ -106,7 +316,7 @@ export default function ResumeHelper() {
       <header className="rh-topbar">
         <div className="rh-brand">Resume Helper</div>
         <nav className="rh-tabs">
-          {(["Personal", "Experience", "Education", "Skills", "Projects"] as const).map(
+          {(["Personal", "Experience", "Education", "Skills", "Projects", "AI Generator"] as const).map(
             (t) => (
               <button
                 key={t}
@@ -291,7 +501,7 @@ export default function ResumeHelper() {
             <div className="rh-card">
               <h3 className="rh-section-title">Skills</h3>
               <div className="rh-inline">
-                <input className="rh-input" value={skillDraft} onChange={(e) => setSkillDraft(e.target.value)} placeholder="e.g. React, SQL" />
+                <input className="rh-input" value={skillDraft} onChange={(e) => setSkillDraft(e.target.value)} />
                 <button className="rh-btn" disabled={!canAddSkill} onClick={() => { if (!canAddSkill) return; setSkills((p) => [...p, skillDraft.trim()]); setSkillDraft(""); }}>Add Skill</button>
               </div>
 
@@ -342,11 +552,50 @@ export default function ResumeHelper() {
                 </div>
               )}
 
+              </div>
+          )}
+
+          {activeTab === "AI Generator" && (
+            <div className="rh-card">
+              <h3 className="rh-section-title">AI Resume Generator</h3>
+              <p style={{ marginBottom: '16px', fontSize: '14px', color: '#666' }}>
+                Describe yourself, your experience, skills, and what kind of job you&apos;re looking for. 
+                The AI will generate a complete resume for you.
+              </p>
+              
+              <label className="rh-label">
+                Tell me about yourself (experience, skills, goals, etc.)
+                <textarea 
+                  className="rh-textarea" 
+                  value={aiPrompt} 
+                  onChange={(e) => setAiPrompt(e.target.value)}
+                  placeholder="Example: I&apos;m a software developer with 3 years experience in React and Node.js. I&apos;ve worked on e-commerce platforms and want to transition to fintech. My skills include JavaScript, Python, and cloud technologies..."
+                  style={{ minHeight: '120px' }}
+                />
+              </label>
+
+              <div className="rh-row">
+                <button 
+                  className="rh-btn primary" 
+                  onClick={generateAIResume}
+                  disabled={!aiPrompt.trim() || isGenerating}
+                  style={{ minWidth: '150px' }}
+                >
+                  {isGenerating ? "Generating..." : "Generate Resume"}
+                </button>
+              </div>
+
+              {isGenerating && (
+                <div style={{ marginTop: '16px', padding: '12px', backgroundColor: '#f0f9ff', border: '1px solid #0ea5e9', borderRadius: '6px' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ width: '16px', height: '16px', border: '2px solid #0ea5e9', borderTopColor: 'transparent', borderRadius: '50%', animation: 'spin 1s linear infinite' }}></div>
+                    <span style={{ fontSize: '14px', color: '#0ea5e9' }}>AI is generating your resume...</span>
+                  </div>
+                </div>
+              )}
             </div>
           )}
-        </section>
-
-        {/* RIGHT column (preview) */}
+        </section>        {/* RIGHT column (preview) */}
         <aside className="rh-right">
           <div className="rh-preview-header">SAMPLE PREVIEW</div>
           <div className="rh-preview" ref={previewRef}>
